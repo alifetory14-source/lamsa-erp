@@ -4,7 +4,7 @@ import { Failed, Loading, useLoad } from '../ui'
 
 type PL = Record<'revenue' | 'other_income' | 'staff_salaries' | 'manager_salary' | 'cleaning_materials' | 'hospitality' | 'admin' | 'other' | 'net_profit', number>
 type Trend = { month: string; income: number; cost: number }
-type Dash = {
+export type Dash = {
   month: string; pl?: PL; year?: PL; trend?: Trend[]; receivables?: { total: number; overdue: number; overdue_count: number }
   cash?: { name: string; balance: number }[]; payroll_due?: number; contracts?: { active: number; monthly: number }
   ending?: { no: string; client: string; end_date: string; days: number }[]; employees?: number
@@ -54,6 +54,16 @@ function TrendChart({ rows: all }: { rows: Trend[] }) {
   </section>
 }
 
+export function alertsOf(d: Dash) {
+  const alerts: [string, string][] = []
+  Object.entries(d.pending).forEach(([k, n]) => n && alerts.push([t('بانتظار الاعتماد'), `${n} ${t(PENDING[k as keyof typeof PENDING])}`]))
+  d.ending?.forEach(c => alerts.push([c.days < 0 ? t('عقد منتهٍ') : t('عقد يقترب من نهايته'), `${c.client}، ${t('عقد')} \u2068${c.no}\u2069، ${t('ينتهي')} \u2068${day(c.end_date)}\u2069`]))
+  d.low_stock?.forEach(i => alerts.push([t('مخزون عند حد الطلب'), `${i.name}: ${num(i.qty)} ${i.unit}`]))
+  if (d.tasks?.late) alerts.push([t('مهام متأخرة'), num(d.tasks.late)])
+  if (d.complaints) alerts.push([t('شكاوى مفتوحة'), num(d.complaints)])
+  return alerts
+}
+
 export function Dashboard() {
   const [month, setMonth] = useState(today().slice(0, 7))
   const { data: d, error, loading, reload } = useLoad(async () => must(await sb.rpc('dashboard', { m: `${month}-01` })) as Dash, [month])
@@ -63,18 +73,13 @@ export function Dashboard() {
   if (d.receivables) { money.push([t('مستحق على العملاء'), d.receivables.total]); money.push([t('منه متأخر السداد'), d.receivables.overdue, d.receivables.overdue > 0 ? 'warn' : '']) }
   if (d.payroll_due !== undefined) money.push([t('رواتب معتمدة لم تُدفع'), d.payroll_due])
   d.cash?.forEach(c => money.push([c.name, c.balance]))
-  const alerts: [string, string][] = []
-  Object.entries(d.pending).forEach(([k, n]) => n && alerts.push([t('بانتظار الاعتماد'), `${n} ${t(PENDING[k as keyof typeof PENDING])}`]))
-  d.ending?.forEach(c => alerts.push([c.days < 0 ? t('عقد منتهٍ') : t('عقد يقترب من نهايته'), `${c.client}، ${t('عقد')} \u2068${c.no}\u2069، ${t('ينتهي')} \u2068${day(c.end_date)}\u2069`]))
-  d.low_stock?.forEach(i => alerts.push([t('مخزون عند حد الطلب'), `${i.name}: ${num(i.qty)} ${i.unit}`]))
-  if (d.tasks?.late) alerts.push([t('مهام متأخرة'), num(d.tasks.late)])
-  if (d.complaints) alerts.push([t('شكاوى مفتوحة'), num(d.complaints)])
+  const alerts = alertsOf(d)
   const facts: [string, string][] = []
   if (d.contracts) { facts.push([t('العقود السارية'), num(d.contracts.active)]); facts.push([t('قيمتها الشهرية'), lyd(d.contracts.monthly)]) }
   if (d.employees !== undefined) facts.push([t('الموظفون'), num(d.employees)])
   if (d.tasks) facts.push([t('مهام اليوم'), num(d.tasks.today)])
   return <div className={loading ? 'dash dim' : 'dash'}>
-    <div className="page-head"><h1>{t('لوحة التحكم')}</h1><label className="month">{t('الشهر')}<input type="month" value={month} min="2020-01" max="2099-12" onChange={e => e.target.value && setMonth(e.target.value)} /></label></div>
+    <div className="page-head"><h1>{t('المؤشرات المالية')}</h1><label className="month">{t('الشهر')}<input type="month" value={month} min="2020-01" max="2099-12" onChange={e => e.target.value && setMonth(e.target.value)} /></label></div>
     {facts.length > 0 && <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
     <div className="dash-grid"><div className="main-col">{d.pl && <DinarPath pl={d.pl} month={d.month} />}{d.trend && <TrendChart rows={d.trend} />}</div>
       <aside>
