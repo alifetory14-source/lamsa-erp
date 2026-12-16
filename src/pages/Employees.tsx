@@ -3,6 +3,7 @@ import { UserPlus } from 'lucide-react'
 import { sb, must, t, contractList, day, latin, lyd, nextCode, num, today } from '../lib'
 import { useAuth } from '../auth'
 import { Confirm, DataTable, Dialog, Failed, Field, Form, Loading, NumberInput, useLoad, useToast, type Column } from '../ui'
+import { Jobs } from './Jobs'
 
 type Salary = { employee_id: number; effective_from: string; monthly_salary: number }
 type Assign = { id: number; employee_id: number; contract_id: number; site_id: number | null; from_date: string; to_date: string | null }
@@ -11,7 +12,7 @@ type Contract = { id: number; contract_no: string; title: string; client_id: num
 type Ref = { jobs: { code: string; name_ar: string }[]; contracts: Contract[]; sites: { id: number; client_id: number; name: string }[] }
 
 export function Employees() {
-  const { can } = useAuth(); const edit = can('employees', 'can_edit'), seePay = can('payroll'), setPay = can('payroll', 'can_edit'); const toast = useToast(); const [open, setOpen] = useState<number | 'new' | null>(null)
+  const { can } = useAuth(); const edit = can('employees', 'can_edit'), seePay = can('payroll'), setPay = can('payroll', 'can_edit'); const toast = useToast(); const [open, setOpen] = useState<number | 'new' | null>(null); const [jobs, setJobs] = useState(false)
   const { data, error, reload } = useLoad(async () => {
     const [e, s, a, jobs, contracts, sites] = await Promise.all([sb.from('employees').select('*').order('employee_no').then(must), sb.from('employee_salaries').select('*').order('effective_from', { ascending: false }).then(must), sb.from('employee_assignments').select('*').order('from_date', { ascending: false }).then(must), sb.from('job_titles').select('*').order('name_ar').then(must), contractList(), sb.from('client_sites').select('id,client_id,name').then(must)])
     const now = today()
@@ -27,7 +28,7 @@ export function Employees() {
     { key: 'c', title: t('العقد'), value: e => e.current ? place(ref, e.current) : t('بدون عقد') }, { key: 'h', title: t('المباشرة'), value: e => e.hire_date, cell: e => day(e.hire_date) }, { key: 'st', title: t('الحالة'), value: e => working(e) ? t('يعمل') : t('انتهت خدمته'), cell: e => <span className={working(e) ? 'tag ok' : 'tag off'}>{working(e) ? t('يعمل') : t('انتهت خدمته')}</span> },
     { key: 'a', title: t('إجراءات'), sort: false, value: () => '', cell: e => <button className="link" onClick={() => setOpen(e.id)}>{t('فتح الملف')}</button> }]
   const total = list.filter(working).reduce((a, e) => a + (e.salary ?? 0), 0)
-  return <><div className="page-head"><h1>{t('الموظفون')}</h1></div>
+  return <><div className="page-head"><h1>{t('الموظفون')}</h1>{edit && <button className="btn" onClick={() => setJobs(true)}>{t('الوظائف')}</button>}</div>{jobs && <Jobs onClose={() => { setJobs(false); reload() }} />}
     {list.length > 0 && <dl className="facts"><div><dt>{t('يعملون الآن')}</dt><dd>{num(list.filter(working).length)}</dd></div>{seePay && <div><dt>{t('إجمالي الرواتب الشهرية')}</dt><dd>{lyd(total)}</dd></div>}</dl>}
     <DataTable rows={list} rowKey={e => String(e.id)} columns={cols} placeholder={t('ابحث بالاسم أو الرقم الوظيفي')} empty={t('لا يوجد موظفون. ابدأ بإضافة أول موظف.')}
       filters={[{ label: t('كل الوظائف'), options: ref.jobs.map(j => [j.code, j.name_ar]), test: (e, v) => e.job_code === v }, { label: t('كل الحالات'), options: [['1', t('يعمل')], ['0', t('انتهت خدمته')]], test: (e, v) => working(e) === (v === '1') }]}
