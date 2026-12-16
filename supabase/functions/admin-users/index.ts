@@ -31,17 +31,18 @@ Deno.serve(async (req: Request) => {
     if (password.length < 10 || password.length > 72) return reply(400, { error: "كلمة المرور لا تقل عن 10 خانات" });
 
     if (b.action === "create") {
-      const email = String(b.email ?? "").trim().toLowerCase();
+      const username = String(b.username ?? "").trim().toLowerCase();
+      const email = `${username}@user.lamsa-erp.invalid`; // نطاق لا يستقبل بريداً
       const full_name = String(b.full_name ?? "").trim();
       const role_code = String(b.role_code ?? "");
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "البريد الإلكتروني غير صحيح" });
+      if (!/^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/.test(username) || username.includes("..")) return reply(400, { error: "اسم المستخدم 3 خانات على الأقل، حروف إنجليزية أو أرقام بدون مسافات" });
       if (!full_name) return reply(400, { error: "الاسم مطلوب" });
       const { data: role } = await svc.from("roles").select("code").eq("code", role_code).maybeSingle();
       if (!role) return reply(400, { error: "اختر دوراً للمستخدم" });
       const { data: made, error } = await svc.auth.admin.createUser({
         email, password, email_confirm: true, user_metadata: { full_name, must_change_password: true },
       });
-      if (error) return reply(400, { error: /already|exists|registered/i.test(error.message) ? "هذا البريد مسجل من قبل" : "تعذر إنشاء الحساب" });
+      if (error) return reply(400, { error: /already|exists|registered/i.test(error.message) ? "اسم المستخدم مستعمل، اختر غيره" : "تعذر إنشاء الحساب" });
       // التفعيل بصلاحية المدير نفسه حتى يظهر اسمه في سجل التدقيق
       const asMe = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { ...noSession, global: { headers: { Authorization: `Bearer ${token}` } } });
       const { data: up, error: e2 } = await asMe.from("profiles").update({ role_code, is_active: true }).eq("id", made.user.id).select("id");
