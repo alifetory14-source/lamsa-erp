@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Building2, ChartColumn, FileText, Handshake, House, IdCard, KeyRound, LogOut, ScrollText, UserRound, UsersRound } from 'lucide-react'
+import { Banknote, Building2, CalendarCheck, ChartColumn, Package, ReceiptText, ShoppingCart, Wallet, FileText, Handshake, House, IdCard, KeyRound, LogOut, ScrollText, UserRound, UsersRound } from 'lucide-react'
 import '@fontsource/ibm-plex-sans-arabic/400.css'; import '@fontsource/ibm-plex-sans-arabic/500.css'; import '@fontsource/ibm-plex-sans-arabic/700.css'; import '@fontsource/alexandria/600.css'
 import './styles.css'
 import { AuthProvider, useAuth } from './auth'
@@ -12,15 +12,27 @@ import { Dashboard } from './pages/Dashboard'
 import { Clients } from './pages/Clients'
 import { Contracts } from './pages/Contracts'
 import { Employees } from './pages/Employees'
+import { Attendance } from './pages/Attendance'
+import { Payroll } from './pages/Payroll'
+import { Invoices } from './pages/Invoices'
+import { Money } from './pages/Money'
+import { Stock } from './pages/Stock'
+import { Purchases } from './pages/Purchases'
 import { Home } from './pages/Home'
 import { Account, Audit, CompanySettings, Permissions, Users } from './pages/Admin'
 
 // كل قسم جديد يُضاف هنا مع صلاحيته، ولا يظهر في القائمة قبل اكتماله
 const NAV = [
   { path: '/finance', title: 'المؤشرات المالية', icon: ChartColumn, tone: '#0083A8', el: <Dashboard />, group: 'المالية' },
+  { path: '/invoices', title: 'الفواتير', icon: ReceiptText, tone: '#2C7DA0', el: <Invoices />, group: 'المالية', module: 'invoices' },
+  { path: '/money', title: 'الخزينة والمصروفات', icon: Wallet, tone: '#9A5B1E', el: <Money />, group: 'المالية', module: 'finance' },
   { path: '/clients', title: 'العملاء', icon: Handshake, tone: '#A8641B', el: <Clients />, group: 'العمل', module: 'clients' },
   { path: '/contracts', title: 'العقود', icon: FileText, tone: '#2E7D6B', el: <Contracts />, group: 'العمل', module: 'contracts' },
   { path: '/employees', title: 'الموظفون', icon: IdCard, tone: '#3D6FB6', el: <Employees />, group: 'العمل', module: 'employees' },
+  { path: '/attendance', title: 'الحضور والإجازات', icon: CalendarCheck, tone: '#5A7D2A', el: <Attendance />, group: 'العمل', module: 'attendance' },
+  { path: '/payroll', title: 'الرواتب', icon: Banknote, tone: '#1F7A4D', el: <Payroll />, group: 'العمل', module: 'payroll' },
+  { path: '/stock', title: 'المخزن والمواد', icon: Package, tone: '#7A4FA3', el: <Stock />, group: 'المواد', module: 'inventory' },
+  { path: '/purchases', title: 'المشتريات والموردون', icon: ShoppingCart, tone: '#B04A6A', el: <Purchases />, group: 'المواد', module: 'purchases' },
   { path: '/users', title: 'المستخدمون', icon: UsersRound, tone: '#4E8F3A', el: <Users />, group: 'النظام', module: 'settings' },
   { path: '/permissions', title: 'الأدوار والصلاحيات', icon: KeyRound, tone: '#5B62C4', el: <Permissions />, group: 'النظام', module: 'settings' },
   { path: '/company', title: 'إعدادات الشركة', icon: Building2, tone: '#C4553B', el: <CompanySettings />, group: 'النظام', module: 'settings' },

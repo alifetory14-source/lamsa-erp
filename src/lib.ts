@@ -7,7 +7,7 @@ const dictionary: Record<string, string> = {}
 export const t = (ar: string) => dictionary[ar] ?? ar
 
 const nf = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
-export const num = (v: number | string | null | undefined) => nf.format(Number(v ?? 0))
+export const num = (v: number | string | null | undefined) => { const s = nf.format(Number(v ?? 0)); return s.startsWith('-') ? `\u200E${s}` : s }
 export const lyd = (v: number | string | null | undefined) => `${num(v)} ${t('د.ل')}`
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 export const monthName = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1]
@@ -21,7 +21,7 @@ export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/
 export function errorText(e: unknown): string {
   const x = e as { message?: string; code?: string }
   const m = x?.message ?? ''
-  if (/[؀-ۿ]/.test(m)) return m
+  if (/[؀-ۿ]/.test(m)) return m.replace(/\d+\.\d{3}\b/g, x => num(x)) // 50.000 تُقرأ خمسين ألفاً، فتُعرض 50
   if (/Invalid login credentials/i.test(m)) return t('البريد أو كلمة المرور غير صحيحة')
   if (x?.code === '23505') return t('القيمة مسجلة من قبل')
   if (x?.code === '23503') return t('لا يمكن الحذف، السجل مرتبط ببيانات أخرى')
@@ -36,6 +36,19 @@ export function must<T>(r: { data: T; error: unknown }): NonNullable<T> {
   if (r.error) throw r.error
   return r.data as NonNullable<T>
 }
+export async function rpc<T = unknown>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await sb.rpc(name, args)
+  if (error) throw error
+  return data as T
+}
+export const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}` }
+/** تاريخ افتراضي داخل الشهر المختار: اليوم إن كان فيه، وإلا آخر الشهر */
+export const dateIn = (ym: string) => today().startsWith(ym) ? today() : monthEnd(ym)
+export type ContractRef = { id: number; contract_no: string; title: string; client_id: number; client: string; status: string; start_date: string; last_date: string }
+export const contractList = () => rpc<ContractRef[]>('contract_list')
+export const contractName = (list: ContractRef[], id: number | null) => { const c = list.find(x => x.id === id); return c ? `${c.client}، ${c.contract_no}` : t('إدارة الشركة') }
+export type Cash = { id: number; name: string; kind: string; balance: number }
+export const cashList = async () => must(await sb.from('cash_accounts').select('id,name,kind').eq('is_active', true).order('id')) as Cash[]
 export async function manageUser(body: Record<string, string>) {
   const { data, error } = await sb.functions.invoke('admin-users', { body })
   if (error) {

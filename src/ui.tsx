@@ -33,12 +33,25 @@ export function NumberInput({ id, value, onChange, decimals = 3, label, required
 /** زر عملية لا رجعة فيها: يطلب التأكيد في مكانه */
 export function Confirm({ label, ask, run, danger = true }: { label: string; ask: string; run: () => Promise<void>; danger?: boolean }) {
   const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
-  if (!open) return <button type="button" className={danger ? 'btn danger' : 'btn'} onClick={() => setOpen(true)}>{label}</button>
+  if (!open) return <button type="button" className={danger ? 'btn danger' : 'btn primary'} onClick={() => setOpen(true)}>{label}</button>
   return <div className="confirm" role="group" aria-label={label}><p>{ask}</p>{err && <p className="form-error" role="alert">{err}</p>}<div><button type="button" className={danger ? 'btn danger solid' : 'btn primary'} disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await run() } catch (e) { setErr(errorText(e)); setBusy(false) } }}>{label}</button><button type="button" className="btn" disabled={busy} onClick={() => { setOpen(false); setErr('') }}>{t('تراجع')}</button></div></div>
 }
 
+export function Tabs({ items, value, onChange }: { items: [string, string][]; value: string; onChange: (v: string) => void }) {
+  return items.length < 2 ? null : <div className="tabs" role="tablist">{items.map(([k, l]) => <button key={k} role="tab" aria-selected={k === value} onClick={() => onChange(k)}>{l}</button>)}</div>
+}
+export function MonthPick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return <label className="month">{t('الشهر')}<input type="month" value={value} min="2020-01" max="2099-12" onChange={e => /^\d{4}-\d{2}$/.test(e.target.value) && onChange(e.target.value)} /></label>
+}
+/** زر يفتح سبب الإلغاء وتاريخه ثم ينفذ */
+export function Undo({ label, ask, run, date }: { label: string; ask: string; run: (why: string, date: string) => Promise<void>; date?: string }) {
+  const [open, setOpen] = useState(false); const [why, setWhy] = useState(''); const [d, setD] = useState(date ?? '')
+  if (!open) return <button type="button" className="link bad" onClick={() => setOpen(true)}>{label}</button>
+  return <div className="inline undo"><p>{ask}</p><Form submit={label} extra={<button type="button" className="btn" onClick={() => setOpen(false)}>{t('تراجع')}</button>} onSave={() => run(why, d)}><div className="inline-form"><Field label={t('السبب')}>{id => <input id={id} value={why} onChange={e => setWhy(e.target.value)} required />}</Field>{date !== undefined && <Field label={t('تاريخ الإلغاء')}>{id => <input id={id} type="date" value={d} onChange={e => setD(e.target.value)} required />}</Field>}</div></Form></div>
+}
+
 /** نموذج يتولى حالة الحفظ ورسالة الخطأ */
-export function Form({ onSave, submit, children, extra, disabled, idle }: { onSave: () => Promise<void>; submit: string; children: ReactNode; extra?: ReactNode; disabled?: boolean; idle?: boolean }) {
+export function Form({ onSave, submit, children, extra, disabled, idle, plain }: { plain?: boolean; onSave: () => Promise<void>; submit: string; children: ReactNode; extra?: ReactNode; disabled?: boolean; idle?: boolean }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   async function go(e: FormEvent) {
     e.preventDefault(); if (busy) return
@@ -46,7 +59,7 @@ export function Form({ onSave, submit, children, extra, disabled, idle }: { onSa
     try { await onSave() } catch (x) { setErr(errorText(x)) } finally { setBusy(false) }
   }
   return <form onSubmit={go}><fieldset disabled={busy || disabled}>{children}</fieldset>{err && <p className="form-error" role="alert">{err}</p>}
-    <div className="form-actions"><button className="btn primary" disabled={busy || disabled || idle}>{busy ? t('لحظة…') : submit}</button>{extra}</div></form>
+    <div className="form-actions"><button className={plain ? 'btn' : 'btn primary'} disabled={busy || disabled || idle}>{busy ? t('لحظة…') : submit}</button>{extra}</div></form>
 }
 
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {

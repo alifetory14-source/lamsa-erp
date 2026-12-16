@@ -1,0 +1,60 @@
+\set ON_ERROR_STOP 1
+begin;
+create temp table res(n int generated always as identity,name text,ok boolean,info text); grant all on res to authenticated;
+create function pg_temp.eq(nm text,a anyelement,b anyelement) returns void language sql as $$ insert into res(name,ok,info) values(nm,a is not distinct from b,format('got %s / want %s',a,b)) $$;
+create function pg_temp.fails(nm text,q text,pat text) returns void language plpgsql as $$ declare m text; begin begin execute q; exception when others then m:=sqlerrm; end; insert into res(name,ok,info) values(nm,coalesce(m ~ pat,false),coalesce(m,'NO ERROR')); end $$;
+create function pg_temp.login(r text) returns void language plpgsql security definer as $$ begin perform set_config('request.jwt.claim.sub',(select id::text from public.profiles where full_name='t_'||r),true); end $$;
+insert into auth.users(email,raw_user_meta_data) select r||'@t',jsonb_build_object('full_name','t_'||r) from unnest(array['manager','accountant','hr','storekeeper']) r;
+update profiles set role_code=substr(full_name,3),is_active=true;
+set local role authenticated;
+select pg_temp.login('manager');
+insert into clients(code,name) values('C1','عميل');
+select save_contract(null,'K1',(select id from clients),'عقد','2026-01-01','2026-12-31',30000,30,null,'[]'); select set_contract_status((select id from contracts),'active');
+insert into suppliers(code,name) values('S1','مورد'); insert into items(code,name,category_code,unit) values('I1','كلور','CLEAN','لتر'),('I2','قهوة','HOSP','كجم');
+select cash_opening((select id from cash_accounts where kind='cash'),'2026-01-01',20000);
+-- شراء واستلام ودفع
+select pg_temp.fails('شراء بلا مواد',$$select save_purchase(null,(select id from suppliers),(select id from warehouses),'2026-01-05','F1',null,'[]')$$,'مادة واحدة');
+select save_purchase(null,(select id from suppliers),(select id from warehouses),'2026-01-05','F1',null,(select jsonb_agg(jsonb_build_object('item_id',id,'qty',10,'unit_price',case code when 'I1' then 5 else 40 end)) from items));
+select pg_temp.fails('فاتورة مورد مكررة',$$select save_purchase(null,(select id from suppliers),(select id from warehouses),'2026-01-05','F1',null,(select jsonb_agg(jsonb_build_object('item_id',id,'qty',1,'unit_price',1)) from items))$$,'مسجلة من قبل');
+select receive_purchase((select id from purchases),'2026-01-05');
+select pg_temp.eq('اعتماد واستلام بخطوة واحدة',(select sum(value) from stock_balances),450::numeric);
+select pg_temp.fails('استلام مرتين',$$select receive_purchase((select id from purchases),'2026-01-06')$$,'مستلمة');
+select pg_temp.fails('إلغاء شراء مستلم',$$select cancel_purchase((select id from purchases))$$,'استُلمت');
+select pay_supplier((select id from purchases),(select id from cash_accounts where kind='cash'),'2026-01-06',450);
+select void_supplier_payment((select id from supplier_payments),'2026-01-06','خطأ');
+select pg_temp.eq('إلغاء دفعة المورد يرجّع الخزينة',(select balance from v_cash where kind='cash'),20000::numeric);
+select pay_supplier((select id from purchases),(select id from cash_accounts where kind='cash'),'2026-01-06',450);
+-- صرف واستهلاك
+select pg_temp.eq('صرف مجمع بقيمته',issue_many((select id from warehouses),'2026-01-10',(select id from contracts),null,null,(select jsonb_agg(jsonb_build_object('item_id',id,'qty',2)) from items)),90::numeric);
+select pg_temp.fails('نقص مادة يلغي الإذن كله',$$select issue_many((select id from warehouses),'2026-01-10',(select id from contracts),null,null,(select jsonb_agg(jsonb_build_object('item_id',id,'qty',case code when 'I1' then 1 else 99 end)) from items))$$,'غير متوفرة');
+select pg_temp.eq('الرصيد ما تغيّر بعد الرفض',(select qty from v_stock where code='I1'),8::numeric);
+insert into contract_allowances select c.id,i.id,3 from contracts c,items i where i.code='I1';
+select pg_temp.eq('استهلاك العقد مقابل المقرر',(select row(v.qty,a.monthly_qty)::text from v_consumption v join contract_allowances a using(contract_id,item_id)),'(2.000,3.000)');
+-- رواتب
+select add_employee('E1','ن1','CLN',null,'2026-01-01',1500,(select id from contracts),null,null),add_employee('E2','ن2','MGR',null,'2026-01-01',6000,null,null,null);
+insert into employee_advances(employee_id,account_id,advance_date,amount,monthly_installment) select e.id,a.id,'2026-01-10',300,100 from employees e,cash_accounts a where employee_no='E1' and kind='cash'; select approve_advance((select id from employee_advances));
+select generate_payroll('2026-01-01'); select approve_payroll((select id from payroll_runs));
+select pg_temp.fails('إلغاء سلفة خُصم منها',$$select cancel_advance((select id from employee_advances),'2026-01-31','x')$$,'أقساط');
+select pg_temp.eq('دفع كل الرواتب',pay_all_salaries((select id from payroll_runs),(select id from cash_accounts where kind='cash'),'2026-01-31'),2);
+select pg_temp.eq('الخزينة بعد الدفع',(select balance from v_cash where kind='cash'),(20000-450-300-1400-6000)::numeric);
+select pg_temp.fails('دفع الكل مرتين',$$select pay_all_salaries((select id from payroll_runs),(select id from cash_accounts where kind='cash'),'2026-01-31')$$,'مدفوعة');
+select pg_temp.fails('فتح كشف مدفوع',$$select reopen_payroll((select id from payroll_runs))$$,'الدفعات أولاً');
+select void_salary_payment(id,'2026-01-31','خطأ') from payroll_payments;
+select reopen_payroll((select id from payroll_runs)); select pg_temp.eq('إعادة فتح الكشف',(select status from payroll_runs),'draft'::text);
+select cancel_advance((select id from employee_advances),'2026-01-31','خطأ'); select generate_payroll('2026-01-01');
+select pg_temp.eq('بعد إلغاء السلفة الصافي كامل',(select net from payroll_items i join employees e on e.id=i.employee_id where employee_no='E1'),1500::numeric);
+insert into leave_requests(employee_id,leave_code,from_date,to_date) select id,'UNPAID','2026-01-20','2026-01-22' from employees where employee_no='E1'; select decide_leave((select id from leave_requests),true); select cancel_leave((select id from leave_requests));
+select pg_temp.eq('إلغاء الإجازة يرجّع أيامها',(select count(*) from attendance),0::bigint);
+select pg_temp.eq('قائمة العقود بلا قيمة',(select client from contract_list()),'عميل'::text);
+select pg_temp.login('storekeeper');
+select pg_temp.eq('أمين المخزن يصرف',issue_many((select id from warehouses),'2026-01-11',(select id from contract_list()),null,null,(select jsonb_agg(jsonb_build_object('item_id',id,'qty',1)) from items where code='I1')),5::numeric);
+select pg_temp.fails('أمين المخزن لا يلغي الشراء',$$select cancel_purchase(1)$$,'صلاحية');
+select pg_temp.fails('أمين المخزن لا يدفع الرواتب',$$select void_salary_payment(1,'2026-01-31','x')$$,'صلاحية');
+select pg_temp.login('accountant');
+select pg_temp.fails('المحاسب لا يفتح كشفاً معتمداً',$$select reopen_payroll(1)$$,'صلاحية');
+select pg_temp.fails('المحاسب لا يغيّر المقررات',$$insert into contract_allowances select c.id,i.id,3 from contracts c,items i where i.code='I2'$$,'row-level');
+reset role;
+\pset format unaligned
+select n,name,info from res where not ok;
+select count(*) total,count(*) filter(where ok) passed from res;
+rollback;

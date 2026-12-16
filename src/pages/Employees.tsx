@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { UserPlus } from 'lucide-react'
-import { sb, must, t, day, latin, lyd, nextCode, num, today } from '../lib'
+import { sb, must, t, contractList, day, latin, lyd, nextCode, num, today } from '../lib'
 import { useAuth } from '../auth'
 import { Confirm, DataTable, Dialog, Failed, Field, Form, Loading, NumberInput, useLoad, useToast, type Column } from '../ui'
 
 type Salary = { employee_id: number; effective_from: string; monthly_salary: number }
 type Assign = { id: number; employee_id: number; contract_id: number; site_id: number | null; from_date: string; to_date: string | null }
 type Emp = { id: number; employee_no: string; full_name: string; job_code: string; phone: string | null; hire_date: string; end_date: string | null; notes: string | null; salaries: Salary[]; assigns: Assign[]; salary: number | null; current?: Assign }
-type Contract = { id: number; contract_no: string; title: string; client_id: number }
+type Contract = { id: number; contract_no: string; title: string; client_id: number; status: string }
 type Ref = { jobs: { code: string; name_ar: string }[]; contracts: Contract[]; sites: { id: number; client_id: number; name: string }[] }
 
 export function Employees() {
   const { can } = useAuth(); const edit = can('employees', 'can_edit'), seePay = can('payroll'), setPay = can('payroll', 'can_edit'); const toast = useToast(); const [open, setOpen] = useState<number | 'new' | null>(null)
   const { data, error, reload } = useLoad(async () => {
-    const [e, s, a, jobs, contracts, sites] = await Promise.all([sb.from('employees').select('*').order('employee_no').then(must), sb.from('employee_salaries').select('*').order('effective_from', { ascending: false }).then(must), sb.from('employee_assignments').select('*').order('from_date', { ascending: false }).then(must), sb.from('job_titles').select('*').order('name_ar').then(must), sb.rpc('contract_names').then(must), sb.from('client_sites').select('id,client_id,name').then(must)])
+    const [e, s, a, jobs, contracts, sites] = await Promise.all([sb.from('employees').select('*').order('employee_no').then(must), sb.from('employee_salaries').select('*').order('effective_from', { ascending: false }).then(must), sb.from('employee_assignments').select('*').order('from_date', { ascending: false }).then(must), sb.from('job_titles').select('*').order('name_ar').then(must), contractList(), sb.from('client_sites').select('id,client_id,name').then(must)])
     const now = today()
     return { ref: { jobs, contracts, sites } as Ref, list: (e as Emp[]).map(x => { const salaries = (s as Salary[]).filter(y => y.employee_id === x.id), assigns = (a as Assign[]).filter(y => y.employee_id === x.id)
       return { ...x, salaries, assigns, salary: Number((salaries.find(y => y.effective_from <= now) ?? salaries.at(-1))?.monthly_salary ?? 0) || null, current: assigns.find(y => !y.to_date || y.to_date >= now) } }) }
@@ -38,7 +38,7 @@ export function Employees() {
 const place = (r: Ref, a: Assign) => { const c = r.contracts.find(x => x.id === a.contract_id); const s = r.sites.find(x => x.id === a.site_id); return [c ? `${c.contract_no}، ${c.title}` : t('عقد منتهٍ'), s?.name].filter(Boolean).join('، ') }
 function Place({ refs, v, set }: { refs: Ref; v: { contract: string; site: string }; set: (v: { contract: string; site: string }) => void }) {
   const c = refs.contracts.find(x => String(x.id) === v.contract); const sites = refs.sites.filter(s => s.client_id === c?.client_id)
-  return <><Field label={t('العقد الذي يعمل فيه')}>{id => <select id={id} value={v.contract} onChange={e => set({ contract: e.target.value, site: '' })}><option value="">{t('بدون عقد (إدارة الشركة)')}</option>{refs.contracts.map(x => <option key={x.id} value={x.id}>{x.contract_no}، {x.title}</option>)}</select>}</Field>
+  return <><Field label={t('العقد الذي يعمل فيه')}>{id => <select id={id} value={v.contract} onChange={e => set({ contract: e.target.value, site: '' })}><option value="">{t('بدون عقد (إدارة الشركة)')}</option>{refs.contracts.filter(x => x.status === 'active').map(x => <option key={x.id} value={x.id}>{x.contract_no}، {x.title}</option>)}</select>}</Field>
     {sites.length > 0 && <Field label={t('الموقع')}>{id => <select id={id} value={v.site} onChange={e => set({ ...v, site: e.target.value })}><option value="">{t('كل المواقع')}</option>{sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}</Field>}</>
 }
 function NewEmployee({ refs, no, onDone }: { refs: Ref; no: string; onDone: () => void }) {
