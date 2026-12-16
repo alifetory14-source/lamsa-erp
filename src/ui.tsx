@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Eye, EyeOff, Search, X } from 'lucide-react'
-import { errorText, num, t } from './lib'
+import { errorText, latin, num, t } from './lib'
 
 export function Mark({ size = 40 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true"><path className="mark-stroke" d="M10 48C22 48 41 41 51 20" fill="none" strokeWidth="7" strokeLinecap="round" /><circle className="mark-light" cx="51" cy="19" r="7.5" /></svg>
@@ -25,6 +25,18 @@ export function Password({ id, value, onChange, auto }: { id: string; value: str
     <button type="button" className="icon-btn" onClick={() => setShow(!show)} aria-label={show ? t('إخفاء كلمة المرور') : t('إظهار كلمة المرور')}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
 }
 
+/** مبلغ أو عدد: يحفظ رقماً لاتينياً مهما كانت لوحة المفاتيح */
+export function NumberInput({ id, value, onChange, decimals = 3, label, required = true }: { id?: string; value: string; onChange: (v: string) => void; decimals?: number; label?: string; required?: boolean }) {
+  const ok = new RegExp(decimals ? `^\\d{0,10}(\\.\\d{0,${decimals}})?$` : '^\\d{0,6}$')
+  return <input id={id} dir="ltr" inputMode={decimals ? 'decimal' : 'numeric'} value={value} aria-label={label} required={required} onChange={e => { const v = latin(e.target.value); if (ok.test(v)) onChange(v) }} />
+}
+/** زر عملية لا رجعة فيها: يطلب التأكيد في مكانه */
+export function Confirm({ label, ask, run, danger = true }: { label: string; ask: string; run: () => Promise<void>; danger?: boolean }) {
+  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  if (!open) return <button type="button" className={danger ? 'btn danger' : 'btn'} onClick={() => setOpen(true)}>{label}</button>
+  return <div className="confirm" role="group" aria-label={label}><p>{ask}</p>{err && <p className="form-error" role="alert">{err}</p>}<div><button type="button" className={danger ? 'btn danger solid' : 'btn primary'} disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await run() } catch (e) { setErr(errorText(e)); setBusy(false) } }}>{label}</button><button type="button" className="btn" disabled={busy} onClick={() => { setOpen(false); setErr('') }}>{t('تراجع')}</button></div></div>
+}
+
 /** نموذج يتولى حالة الحفظ ورسالة الخطأ */
 export function Form({ onSave, submit, children, extra, disabled, idle }: { onSave: () => Promise<void>; submit: string; children: ReactNode; extra?: ReactNode; disabled?: boolean; idle?: boolean }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
@@ -37,10 +49,10 @@ export function Form({ onSave, submit, children, extra, disabled, idle }: { onSa
     <div className="form-actions"><button className="btn primary" disabled={busy || disabled || idle}>{busy ? t('لحظة…') : submit}</button>{extra}</div></form>
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close() }, [])
-  return <dialog ref={ref} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }}>
+  return <dialog ref={ref} className={wide ? 'wide' : undefined} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }}>
     <header><h2>{title}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label={t('إغلاق')}><X size={20} /></button></header>{children}</dialog>
 }
 

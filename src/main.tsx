@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Building2, ChartColumn, House, KeyRound, LogOut, ScrollText, UserRound, UsersRound } from 'lucide-react'
+import { Building2, ChartColumn, FileText, Handshake, House, IdCard, KeyRound, LogOut, ScrollText, UserRound, UsersRound } from 'lucide-react'
 import '@fontsource/ibm-plex-sans-arabic/400.css'; import '@fontsource/ibm-plex-sans-arabic/500.css'; import '@fontsource/ibm-plex-sans-arabic/700.css'; import '@fontsource/alexandria/600.css'
 import './styles.css'
 import { AuthProvider, useAuth } from './auth'
@@ -9,12 +9,18 @@ import { t } from './lib'
 import { Loading, Mark, ToastProvider } from './ui'
 import { FirstPassword, Inactive, Login } from './pages/Access'
 import { Dashboard } from './pages/Dashboard'
+import { Clients } from './pages/Clients'
+import { Contracts } from './pages/Contracts'
+import { Employees } from './pages/Employees'
 import { Home } from './pages/Home'
 import { Account, Audit, CompanySettings, Permissions, Users } from './pages/Admin'
 
 // كل قسم جديد يُضاف هنا مع صلاحيته، ولا يظهر في القائمة قبل اكتماله
 const NAV = [
   { path: '/finance', title: 'المؤشرات المالية', icon: ChartColumn, tone: '#0083A8', el: <Dashboard />, group: 'المالية' },
+  { path: '/clients', title: 'العملاء', icon: Handshake, tone: '#A8641B', el: <Clients />, group: 'العمل', module: 'clients' },
+  { path: '/contracts', title: 'العقود', icon: FileText, tone: '#2E7D6B', el: <Contracts />, group: 'العمل', module: 'contracts' },
+  { path: '/employees', title: 'الموظفون', icon: IdCard, tone: '#3D6FB6', el: <Employees />, group: 'العمل', module: 'employees' },
   { path: '/users', title: 'المستخدمون', icon: UsersRound, tone: '#4E8F3A', el: <Users />, group: 'النظام', module: 'settings' },
   { path: '/permissions', title: 'الأدوار والصلاحيات', icon: KeyRound, tone: '#5B62C4', el: <Permissions />, group: 'النظام', module: 'settings' },
   { path: '/company', title: 'إعدادات الشركة', icon: Building2, tone: '#C4553B', el: <CompanySettings />, group: 'النظام', module: 'settings' },

@@ -44,6 +44,13 @@ export async function manageUser(body: Record<string, string>) {
   }
   return data
 }
+const AR = '٠١٢٣٤٥٦٧٨٩'
+/** يقبل الأرقام العربية والفواصل كما تكتبها لوحة مفاتيح الهاتف */
+export const latin = (s: string) => s.replace(/[٠-٩]/g, d => String(AR.indexOf(d))).replace(/٫/g, '.').replace(/[,٬،\s]/g, '')
+export function nextCode(prefix: string, used: string[]) {
+  const n = Math.max(0, ...used.map(u => u.startsWith(`${prefix}-`) ? Number(u.slice(prefix.length + 1)) || 0 : 0))
+  return `${prefix}-${String(n + 1).padStart(3, '0')}`
+}
 export type Role = { code: string; name_ar: string }
 export type Perm = { role_code: string; module_code: string; can_view: boolean; can_edit: boolean; can_approve: boolean }
 export type Profile = { id: string; full_name: string; email: string | null; role_code: string | null; is_active: boolean; created_at: string }
