@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Eye, EyeOff, Search, X } from 'lucide-react'
 import { errorText, latin, num, t } from './lib'
+import logo from './assets/logo.webp'
+import emblem from './assets/emblem.webp'
+export { logo as logoUrl }
 
-export function Mark({ size = 40 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true"><path className="mark-stroke" d="M10 48C22 48 41 41 51 20" fill="none" strokeWidth="7" strokeLinecap="round" /><circle className="mark-light" cx="51" cy="19" r="7.5" /></svg>
-}
+export const Logo = () => <img src={logo} width={993} height={654} alt={t('اللمسة المضيئة للتنظيف والتعقيم')} />
+export const Emblem = () => <img src={emblem} alt="" />
 
 const ToastCtx = createContext<(m: string, bad?: boolean) => void>(() => {})
 export const useToast = () => useContext(ToastCtx)

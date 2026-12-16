@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { loginId, sb, t } from '../lib'
 import { useAuth } from '../auth'
-import { Field, Form, Mark, Password } from '../ui'
+import { Field, Form, Logo, Password } from '../ui'
 
-const Shell = ({ children }: { children: React.ReactNode }) => <div className="gate"><div className="gate-brand"><Mark size={132} /><h1>{t('اللمسة المضيئة')}{' '}<br />{t('الأولى')}</h1><p>{t('خدمات النظافة والضيافة')}</p></div><main className="gate-form">{children}</main></div>
+const Shell = ({ children }: { children: React.ReactNode }) => <div className="gate"><div className="gate-brand"><h1 className="sr">{t('اللمسة المضيئة الأولى')}</h1><Logo /></div><main className="gate-form">{children}</main></div>
 
 export function Login() {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('')
