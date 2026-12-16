@@ -21,9 +21,9 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   const id = useId()
   return <div className="field"><label htmlFor={id}>{label}</label>{children(id)}{hint && <small>{hint}</small>}</div>
 }
-export function Password({ id, value, onChange, auto }: { id: string; value: string; onChange: (v: string) => void; auto: string }) {
+export function Password({ id, value, onChange, auto, optional }: { optional?: boolean; id: string; value: string; onChange: (v: string) => void; auto: string }) {
   const [show, setShow] = useState(false)
-  return <div className="pass"><input id={id} dir="ltr" type={show ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={auto} required />
+  return <div className="pass"><input id={id} dir="ltr" type={show ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={auto} required={!optional} />
     <button type="button" className="icon-btn" onClick={() => setShow(!show)} aria-label={show ? t('إخفاء كلمة المرور') : t('إظهار كلمة المرور')}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
 }
 

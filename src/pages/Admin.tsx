@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { sb, must, t, dateTime, latin, manageUser, userName, type Perm, type Profile, type Role } from '../lib'
 import { useAuth } from '../auth'
-import { DataTable, Dialog, Failed, Field, Form, Loading, Password, useLoad, useToast, type Column } from '../ui'
+import { Confirm, DataTable, Dialog, Failed, Field, Form, Loading, Password, useLoad, useToast, type Column } from '../ui'
 import { ChangePassword } from './Access'
 
 const roles = async () => must(await sb.from('roles').select('*').order('name_ar')) as Role[]
@@ -11,7 +11,7 @@ const RoleSelect = ({ id, list, value, onChange }: { id: string; list: Role[]; v
 export function Users() {
   const { user, can } = useAuth(); const edit = can('settings', 'can_edit'); const toast = useToast()
   const { data, error, reload } = useLoad(async () => ({ list: must(await sb.from('profiles').select('*').order('created_at')) as Profile[], roles: await roles() }), [])
-  const [open, setOpen] = useState<{ kind: 'new' } | { kind: 'edit' | 'pass'; p: Profile } | null>(null)
+  const [open, setOpen] = useState<{ kind: 'new' } | { kind: 'edit'; p: Profile } | null>(null)
   if (error) return <Failed text={error} retry={reload} />
   if (!data) return <Loading />
   const roleName = (c: string | null) => data.roles.find(r => r.code === c)?.name_ar ?? t('بدون دور')
@@ -22,15 +22,14 @@ export function Users() {
     { key: 'role', title: t('الدور'), value: p => roleName(p.role_code) },
     { key: 'state', title: t('الحالة'), value: p => p.is_active ? t('مفعّل') : t('موقوف'), cell: p => <span className={p.is_active ? 'tag ok' : 'tag off'}>{p.is_active ? t('مفعّل') : t('موقوف')}</span> },
     { key: 'at', title: t('تاريخ الإضافة'), value: p => p.created_at, cell: p => dateTime(p.created_at) },
-    ...(edit ? [{ key: 'act', title: t('إجراءات'), sort: false, value: () => '', cell: (p: Profile) => <span className="row-actions"><button className="link" onClick={() => setOpen({ kind: 'edit', p })}>{t('تعديل')}</button>{p.id !== user!.id && <button className="link" onClick={() => setOpen({ kind: 'pass', p })}>{t('كلمة مرور جديدة')}</button>}</span> }] : []),
+    ...(edit ? [{ key: 'act', title: t('إجراءات'), sort: false, value: () => '', cell: (p: Profile) => <button className="link" onClick={() => setOpen({ kind: 'edit', p })}>{t('تعديل أو حذف')}</button> }] : []),
   ]
   return <><div className="page-head"><h1>{t('المستخدمون')}</h1></div>
     <DataTable rows={data.list} columns={cols} rowKey={p => p.id} placeholder={t('ابحث باسم الموظف أو المستخدم')} empty={t('لا يوجد مستخدمون')}
       filters={[{ label: t('كل الأدوار'), options: data.roles.map(r => [r.code, r.name_ar]), test: (p, v) => p.role_code === v }, { label: t('كل الحالات'), options: [['1', t('مفعّل')], ['0', t('موقوف')]], test: (p, v) => p.is_active === (v === '1') }]}
       action={edit && <button className="btn primary" onClick={() => setOpen({ kind: 'new' })}><UserPlus size={18} />{t('إضافة مستخدم')}</button>} />
     {open?.kind === 'new' && <NewUser roles={data.roles} onClose={() => setOpen(null)} onDone={() => done(t('أُضيف المستخدم'))} />}
-    {open?.kind === 'edit' && <EditUser p={open.p} roles={data.roles} onClose={() => setOpen(null)} onDone={() => done(t('حُفظ التعديل'))} />}
-    {open?.kind === 'pass' && <ResetPass p={open.p} onClose={() => setOpen(null)} onDone={() => done(t('تغيّرت كلمة المرور'))} />}</>
+    {open?.kind === 'edit' && <EditUser p={open.p} self={open.p.id === user!.id} roles={data.roles} onClose={() => setOpen(null)} onDone={done} />}</>
 }
 function NewUser({ roles, onClose, onDone }: { roles: Role[]; onClose: () => void; onDone: () => void }) {
   const [v, set] = useState({ full_name: '', username: '', role_code: '', password: '' })
@@ -40,17 +39,19 @@ function NewUser({ roles, onClose, onDone }: { roles: Role[]; onClose: () => voi
     <Field label={t('الدور')}>{id => <RoleSelect id={id} list={roles} value={v.role_code} onChange={x => set({ ...v, role_code: x })} />}</Field>
     <Field label={t('كلمة مرور مؤقتة')} hint={t('10 خانات على الأقل. النظام يطلب من الموظف تغييرها في أول دخول')}>{id => <Password id={id} value={v.password} onChange={x => set({ ...v, password: x })} auto="new-password" />}</Field></Form></Dialog>
 }
-function EditUser({ p, roles, onClose, onDone }: { p: Profile; roles: Role[]; onClose: () => void; onDone: () => void }) {
-  const [v, set] = useState({ full_name: p.full_name, role_code: p.role_code ?? '', is_active: p.is_active })
-  return <Dialog title={t('تعديل مستخدم')} onClose={onClose}><Form submit={t('حفظ التعديل')} onSave={async () => { const r = must(await sb.from('profiles').update({ ...v, full_name: v.full_name.trim() }).eq('id', p.id).select('id')); if (!r.length) throw { code: '42501' }; onDone() }}>
+function EditUser({ p, roles, self, onClose, onDone }: { p: Profile; roles: Role[]; self: boolean; onClose: () => void; onDone: (m: string) => void }) {
+  const { reload } = useAuth(); const [v, set] = useState({ full_name: p.full_name, role_code: p.role_code ?? '', is_active: p.is_active }); const [name, setName] = useState(userName(p.email)); const [password, setPassword] = useState('')
+  return <Dialog title={t('تعديل مستخدم')} onClose={onClose}><Form submit={t('حفظ التعديل')} onSave={async () => {
+    const r = must(await sb.from('profiles').update({ ...v, full_name: v.full_name.trim() }).eq('id', p.id).select('id')); if (!r.length) throw { code: '42501' }
+    const login = latin(name).toLowerCase(); if (login !== userName(p.email)) await manageUser({ action: 'rename', id: p.id, username: login })
+    if (password) await manageUser({ action: 'reset_password', id: p.id, password })
+    if (self) await reload(); onDone(t('حُفظ التعديل')) }}>
     <Field label={t('الاسم الكامل')}>{id => <input id={id} value={v.full_name} onChange={e => set({ ...v, full_name: e.target.value })} required />}</Field>
+    <Field label={t('اسم المستخدم')} hint={t('يدخل به. حروف إنجليزية أو أرقام بدون مسافات')}>{id => <input id={id} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" value={name} onChange={e => setName(e.target.value)} required />}</Field>
+    {self ? <p className="quiet">{t('كلمة مرورك تغيّرها من صفحة «حسابي».')}</p> : <Field label={t('كلمة مرور جديدة')} hint={t('اتركها فارغة إذا لا تريد تغييرها. 10 خانات على الأقل، ويُطلب منه تغييرها عند الدخول')}>{id => <Password id={id} value={password} onChange={setPassword} auto="new-password" optional />}</Field>}
     <Field label={t('الدور')}>{id => <RoleSelect id={id} list={roles} value={v.role_code} onChange={x => set({ ...v, role_code: x })} />}</Field>
-    <label className="check"><input type="checkbox" checked={v.is_active} onChange={e => set({ ...v, is_active: e.target.checked })} />{t('الحساب مفعّل')}</label><p className="quiet">{t('الحساب الموقوف لا يرى أي بيانات، ويبقى سجله محفوظاً.')}</p></Form></Dialog>
-}
-function ResetPass({ p, onClose, onDone }: { p: Profile; onClose: () => void; onDone: () => void }) {
-  const [password, set] = useState('')
-  return <Dialog title={`${t('كلمة مرور جديدة لـ')} ${p.full_name}`} onClose={onClose}><Form submit={t('حفظ كلمة المرور')} onSave={async () => { await manageUser({ action: 'reset_password', id: p.id, password }); onDone() }}>
-    <Field label={t('كلمة مرور مؤقتة')} hint={t('10 خانات على الأقل')}>{id => <Password id={id} value={password} onChange={set} auto="new-password" />}</Field></Form></Dialog>
+    <label className="check"><input type="checkbox" checked={v.is_active} onChange={e => set({ ...v, is_active: e.target.checked })} />{t('الحساب مفعّل')}</label><p className="quiet">{t('الحساب الموقوف لا يرى أي بيانات، ويبقى سجله محفوظاً.')}</p></Form>
+    {!self && <div className="actions"><Confirm label={t('حذف المستخدم')} ask={`${t('يُحذف حساب')} ${p.full_name} ${t('ولا يمكنه الدخول بعدها. عملياته السابقة تبقى في سجل التدقيق.')}`} run={async () => { await manageUser({ action: 'delete', id: p.id }); onDone(t('حُذف المستخدم')) }} /></div>}</Dialog>
 }
 
 export function Permissions() {
@@ -99,8 +100,8 @@ export function Audit() {
   const { data, error, reload } = useLoad(async () => {
     let q = sb.from('audit_log').select('*').not('user_id', 'is', null).order('id', { ascending: false }).limit(1000)
     if (from) q = q.gte('at', `${from}T00:00:00+02:00`); if (to) q = q.lte('at', `${to}T23:59:59.999+02:00`)
-    const [logs, users] = await Promise.all([q.then(must), sb.from('profiles').select('id,full_name').then(must)])
-    return { logs: logs as Log[], users: new Map(users.map(u => [u.id as string, u.full_name as string])) }
+    const [logs, users, gone] = await Promise.all([q.then(must), sb.from('profiles').select('id,full_name').then(must), sb.from('audit_log').select('row_key,old_data').eq('table_name', 'profiles').eq('action', 'DELETE').then(must)])
+    return { logs: logs as Log[], users: new Map([...gone.map(g => [g.row_key as string, `${g.old_data?.full_name} (${t('محذوف')})`] as [string, string]), ...users.map(u => [u.id as string, u.full_name as string] as [string, string])]) }
   }, [from, to])
   const tables = useMemo(() => [...new Set(data?.logs.map(l => l.table_name))].map(x => [x, TABLES[x] ?? x] as [string, string]), [data])
   if (error) return <Failed text={error} retry={reload} />

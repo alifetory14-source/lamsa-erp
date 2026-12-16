@@ -53,6 +53,9 @@ select pg_temp.fails('أمين المخزن لا يدفع الرواتب',$$sele
 select pg_temp.login('accountant');
 select pg_temp.fails('المحاسب لا يفتح كشفاً معتمداً',$$select reopen_payroll(1)$$,'صلاحية');
 select pg_temp.fails('المحاسب لا يغيّر المقررات',$$insert into contract_allowances select c.id,i.id,3 from contracts c,items i where i.code='I2'$$,'row-level');
+select pg_temp.fails('المحاسب لا يحذف مستخدماً',$$select delete_user_profile((select id from profiles limit 1))$$,'صلاحية');
+select pg_temp.login('manager');
+select pg_temp.fails('مدير الشركة لا يحذف مستخدماً',$$select delete_user_profile(gen_random_uuid())$$,'صلاحية');
 reset role;
 \pset format unaligned
 select n,name,info from res where not ok;
